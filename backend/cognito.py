@@ -13,13 +13,14 @@
 # permissions and limitations under the License.
 #
 
-import os
 import json
 import logging
+import os
 import urllib.request
+from functools import lru_cache
+
 import jwt
 import jwcrypto.jwk as jwk
-from functools import lru_cache
 
 # Configure logging
 logger = logging.getLogger(__name__)

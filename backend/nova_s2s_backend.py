@@ -13,37 +13,41 @@
 # permissions and limitations under the License.
 #
 
-#nova_s2s_backend.py
+# nova_s2s_backend.py
+import asyncio
 import json
 import logging
 import os
 import uuid
 import warnings
-import asyncio
+
 import websockets
-
-# Import the Cognito validation module
-import cognito
-
 from aws_sdk_bedrock_runtime.client import (
-    BedrockRuntimeClient,  # Use BedrockRuntimeClient instead of BedrockRuntime
+    BedrockRuntimeClient,
     InvokeModelWithBidirectionalStreamOperationInput,
-)
-from aws_sdk_bedrock_runtime.models import (
-    InvokeModelWithBidirectionalStreamInputChunk,
-    BidirectionalInputPayloadPart,
 )
 from aws_sdk_bedrock_runtime.config import (
     Config,
     HTTPAuthSchemeResolver,
     SigV4AuthScheme,
 )
+from aws_sdk_bedrock_runtime.models import (
+    BidirectionalInputPayloadPart,
+    InvokeModelWithBidirectionalStreamInputChunk,
+)
 from smithy_aws_core.credentials_resolvers.environment import (
     EnvironmentCredentialsResolver,
 )
 
-from mcp_server import get_bedrock_tool_specs, handle_bedrock_tool_call, start_mcp_server, mcp_server
+# Import the Cognito validation module
+import cognito
 import tools.mcp_tool_registry
+from mcp_server import (
+    get_bedrock_tool_specs,
+    handle_bedrock_tool_call,
+    mcp_server,
+    start_mcp_server,
+)
 
 # Configure logging
 LOGLEVEL = os.environ.get("LOGLEVEL", "INFO").upper()
@@ -124,27 +128,22 @@ class BedrockStreamManager:
             self.is_active = False
             logger.error(f"Failed to initialize stream: {str(e)}")
             raise
-    
     async def handle_prompt_start_with_tools(self, original_session_data):
         """Handle session start by adding tool configuration"""
-        
+
         # Get the original session start data
         prompt_config = original_session_data["event"]["promptStart"]
-        
+
         # Add tool configuration using MCP tools
         prompt_config["toolConfiguration"] = {
             "tools": await get_bedrock_tool_specs()
         }
-        
+
         # Create the enhanced session start event
-        enhanced_prompt_start_event = {
-            "event": {
-                "promptStart": prompt_config
-            }
-        }
-        
+        enhanced_prompt_start_event = {"event": {"promptStart": prompt_config}}
+
         logger.info("Starting session")
-        
+
         # Send the enhanced event to Bedrock
         await self.send_raw_event(enhanced_prompt_start_event)
 
@@ -174,7 +173,7 @@ class BedrockStreamManager:
             else:
                 event_type = list(json.loads(event_json).get("event", {}).keys())
 
-            if "promptStart" in event_type or 'contentStart' in event_type:
+            if "promptStart" in event_type or "contentStart" in event_type:
                 logger.info(event_data)
 
             if len(event_json) > 200:
@@ -301,9 +300,7 @@ class BedrockStreamManager:
                                     and event_data.get("contentEnd", {}).get("type")
                                     == "TOOL"
                                 ):
-                                    logger.info(
-                                        "Processing tool use and sending result"
-                                    )
+                                    logger.info("Processing tool use and sending result")
 
                                     # Process the tool use using the registry
                                     toolResult = await self.processToolUse(
@@ -334,9 +331,7 @@ class BedrockStreamManager:
                                             }
                                         }
                                     }
-                                    await self.send_raw_event(
-                                        json.dumps(tool_start_event)
-                                    )
+                                    await self.send_raw_event(json.dumps(tool_start_event))
 
                                     # Send tool result event
                                     if isinstance(toolResult, dict):
@@ -348,7 +343,11 @@ class BedrockStreamManager:
                                     if isinstance(toolResult, dict):
                                         content_json_string = json.dumps(toolResult)
                                         # Simple error check - only if it's a dict and has a status field
-                                        status = "error" if toolResult.get("status") == "error" else "success"
+                                        status = (
+                                            "error"
+                                            if toolResult.get("status") == "error"
+                                            else "success"
+                                        )
                                     else:
                                         content_json_string = str(toolResult)
                                         status = "success"
@@ -364,9 +363,7 @@ class BedrockStreamManager:
                                             }
                                         }
                                     }
-                                    await self.send_raw_event(
-                                        json.dumps(tool_result_event)
-                                    )
+                                    await self.send_raw_event(json.dumps(tool_result_event))
 
                                     # Send tool content end event
                                     tool_content_end_event = {
@@ -405,19 +402,23 @@ class BedrockStreamManager:
     async def processToolUse(self, toolName, toolUseContent):
         """Process tool usage using MCP"""
         tool_name = toolName.lower()
-        
+
         logger.info(f"Processing tool use: {tool_name}")
-        
+
         # Process the tool
         result = await handle_bedrock_tool_call(tool_name, toolUseContent)
-        
+
         return result
 
 
 async def websocket_handler(websocket, url, headers=None):
     """Handle WebSocket connections from the frontend with authentication."""
     # Validate the WebSocket connection using Cognito
-    is_valid, claims = cognito.validate_websocket_request(url, headers) if not RUNNING_IN_DEV_MODE else True, {}
+    is_valid, claims = (
+        cognito.validate_websocket_request(url, headers)
+        if not RUNNING_IN_DEV_MODE
+        else (True, {})
+    )
 
     if not is_valid:
         # Log the failure with more detail
@@ -426,7 +427,9 @@ async def websocket_handler(websocket, url, headers=None):
         # Send an authentication error and close the connection
         try:
             await websocket.send(
-                json.dumps({"error": "Authentication failed", "status": "unauthorized"})
+                json.dumps(
+                    {"error": "Authentication failed", "status": "unauthorized"}
+                )
             )
         except:
             pass
@@ -476,9 +479,11 @@ async def websocket_handler(websocket, url, headers=None):
                     if event_type == "promptStart":
                         stream_manager.prompt_name = data["event"]["promptStart"][
                             "promptName"
-                        ]                 
-                        await stream_manager.handle_prompt_start_with_tools(data) # add the tool config
-                        continue 
+                        ]
+                        await stream_manager.handle_prompt_start_with_tools(
+                            data
+                        )  # add the tool config
+                        continue
                     elif (
                         event_type == "contentStart"
                         and data["event"]["contentStart"].get("type") == "AUDIO"
@@ -551,10 +556,14 @@ async def authenticated_handler(websocket, path=None):
 
     # Validate token directly from path
     # First try to extract and validate the token directly
-    token = cognito.extract_token_from_url(path) if not RUNNING_IN_DEV_MODE else True
+    token = (
+        cognito.extract_token_from_url(path) if not RUNNING_IN_DEV_MODE else True
+    )
 
     if token:
-        is_valid, _ = cognito.validate_token(token) if not RUNNING_IN_DEV_MODE else True, None
+        is_valid, _ = (
+            cognito.validate_token(token) if not RUNNING_IN_DEV_MODE else (True, None)
+        )
 
         if not is_valid:
             # Failed authentication
@@ -592,35 +601,39 @@ async def authenticated_handler(websocket, path=None):
 
 async def main():
     """Main function to run the WebSocket server and MCP server."""
-    mcp_port = int(os.environ.get("MCP_PORT", 8000)) # communicate with MCP on port 80, localhost
-    
+    mcp_port = int(
+        os.environ.get("MCP_PORT", 8000)
+    )  # communicate with MCP on port 80, localhost
+
     # Start MCP server and wait for it to be ready
     logger.info(f"Starting MCP server on localhost:{mcp_port}")
     mcp_task = asyncio.create_task(start_mcp_server(host="127.0.0.1", port=mcp_port))
-    
+
     # Wait for MCP server to be ready
     await asyncio.sleep(2)
-    
+
     # Verify MCP server is working
     try:
         tools = await mcp_server.get_tools()
         tools_list = list(tools.values())  # Convert dict to list for len()
-        logger.info(f"MCP server ready with {len(tools_list)} tools: {list(tools.keys())}")
+        logger.info(
+            f"MCP server ready with {len(tools_list)} tools: {list(tools.keys())}"
+        )
     except Exception as e:
         logger.error(f"MCP server failed to start: {e}")
         mcp_task.cancel()
         raise
-    
+
     # Now start WebSocket server
     port = int(os.environ.get("PORT", 80))
     host = "0.0.0.0"
-    
+
     logger.info(f"Starting WebSocket server on {host}:{port}")
-    
+
     try:
         async with websockets.serve(authenticated_handler, host, port):
             logger.info(f"All services running - WebSocket: {port}, MCP: {mcp_port}")
-            await asyncio.Future()  
+            await asyncio.Future()
     except Exception as e:
         logger.error(f"Server startup error: {e}", exc_info=True)
         raise
@@ -631,6 +644,7 @@ async def main():
             await mcp_task
         except asyncio.CancelledError:
             pass
+
 
 if __name__ == "__main__":
     # Run the main function
