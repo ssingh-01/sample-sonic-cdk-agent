@@ -13,11 +13,12 @@
 # permissions and limitations under the License.
 #
 
-import boto3
 import json
 import logging
 import os
 import sys
+
+import boto3
 from botocore.exceptions import ClientError, NoCredentialsError, ProfileNotFound
 from dotenv import load_dotenv
 

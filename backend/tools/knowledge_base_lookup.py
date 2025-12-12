@@ -16,9 +16,10 @@
 #
 
 import json
-import boto3
-import sys
 import os
+import sys
+
+import boto3
 from dotenv import load_dotenv
 
 

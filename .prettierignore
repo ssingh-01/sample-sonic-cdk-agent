@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+
+# Build outputs
+dist/
+build/
+cdk.out/
+.aws-sam/
+*.min.js
+*.min.css
+
+# Logs
+logs/
+*.log
+
+# Coverage
+coverage/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+
+# Misc
+*.svg
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.ico
